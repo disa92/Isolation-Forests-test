@@ -1,3 +1,6 @@
+source("Credit_fraud.R")
+CreditDS <-
+
 tree <- function(subsample, depth, maxheight = 8){
   set.seed(42)
   lefttree = tree(leftsample, depth + 1, maxheight)
