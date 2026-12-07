@@ -1,7 +1,7 @@
 library(tidyverse)
 library(here)
 
-# Point to datasets/SMSSpamCollection inside your main project folder
+# Point to datasets/SMSSpamCollection
 file_path <- here("datasets", "SMSSpamCollection")
 
 if (file.exists(file_path)) {
