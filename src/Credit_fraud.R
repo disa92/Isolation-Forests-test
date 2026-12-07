@@ -1,9 +1,6 @@
 library(tidyverse)
 library(here)
 
-library(tidyverse)
-library(here)
-
 prep_credit_fraud <- function(file_path = here("datasets", "creditcard.csv")) {
   if (!file.exists(file_path)) {
     stop("File not found. Looked at: ", file_path)
