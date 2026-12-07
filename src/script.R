@@ -14,7 +14,7 @@ c_factor <- function(n) {
   2 * h - (2 * (n - 1) / n)
 }
 
-path_length <- function() {
+path_length <- function(point, T, e = 0) {
   
 }
 
