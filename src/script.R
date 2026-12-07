@@ -1,5 +1,5 @@
 source("Credit_fraud.R")
-CreditDS <-
+CreditDS <- prep_credit_fraud()
 
 tree <- function(subsample, depth, maxheight = 8){
   set.seed(42)
