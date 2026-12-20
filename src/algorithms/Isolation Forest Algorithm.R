@@ -1,13 +1,15 @@
-run_lof_anomaly <- function(data,
-                            feature_cols = NULL,
-                            minPts = 20,
-                            contamination = 0.05,
-                            threshold = NULL,
-                            scale_data = TRUE,
-                            y_true = NULL,
-                            positive_class = 1) {
-  if (!requireNamespace("dbscan", quietly = TRUE)) {
-    stop("Install 'dbscan': install.packages('dbscan')")
+run_isolation_forest <- function(data,
+                                 feature_cols = NULL,
+                                 ntrees = 100,
+                                 sample_size = "auto",
+                                 ndim = 1,
+                                 contamination = 0.05,
+                                 threshold = NULL,
+                                 seed = 42,
+                                 y_true = NULL,
+                                 positive_class = 1) {
+  if (!requireNamespace("isotree", quietly = TRUE)) {
+    stop("Install 'isotree': install.packages('isotree')")
   }
 
   df <- as.data.frame(data)
@@ -20,24 +22,20 @@ run_lof_anomaly <- function(data,
 
   if (ncol(X) == 0) stop("No numeric columns found.")
 
-  X_mat <- as.matrix(X)
-  for (j in seq_len(ncol(X_mat))) {
-    na_idx <- is.na(X_mat[, j])
-    if (any(na_idx)) {
-      X_mat[na_idx, j] <- stats::median(X_mat[, j], na.rm = TRUE)
-    }
+  if (identical(sample_size, "auto")) {
+    sample_size <- min(256L, nrow(X))
   }
 
-  if (scale_data) {
-    col_sds <- apply(X_mat, 2, stats::sd)
-    keep_cols <- !is.na(col_sds) & col_sds > 0
-    X_mat <- scale(X_mat[, keep_cols, drop = FALSE])
-  }
+  set.seed(seed)
+  model <- isotree::isolation.forest(
+    data        = X,
+    ntrees      = ntrees,
+    sample_size = sample_size,
+    ndim        = ndim,
+    seed        = seed
+  )
 
-  if (minPts >= nrow(X_mat)) stop("minPts must be smaller than n.")
-
-  scores <- dbscan::lof(X_mat, minPts = minPts)
-  scores[!is.finite(scores)] <- max(scores[is.finite(scores)], na.rm = TRUE)
+  scores <- as.numeric(stats::predict(model, newdata = X, type = "score"))
 
   if (is.null(threshold)) {
     threshold <- unname(stats::quantile(scores, probs = 1 - contamination, na.rm = TRUE))
@@ -65,8 +63,9 @@ run_lof_anomaly <- function(data,
   }
 
   return(list(
-    algorithm   = "LOF",
-    params      = list(minPts = minPts, contamination = contamination, scale_data = scale_data),
+    algorithm   = "Isolation Forest",
+    params      = list(ntrees = ntrees, sample_size = sample_size, ndim = ndim, contamination = contamination),
+    model       = model,
     scores      = scores,
     threshold   = threshold,
     predictions = predictions,
