@@ -1,51 +1,60 @@
-library(tidyverse)
-library(here)
-
-file_path <- here("datasets", "CreditcardCollection.tsv")
-
-if (!file.exists(file_path)) {
-  stop("File not found. Looked at: ", file_path)
+load_credit_fraud_raw <- function(path = "datasets/CreditcardCollection.tsv") {
+  read.delim(path, sep = "\t", stringsAsFactors = FALSE, check.names = FALSE)
 }
 
-credit <- read_tsv(file_path, show_col_types = FALSE)
+preprocess_credit_fraud <- function(path = "datasets/CreditcardCollection.tsv",
+                                    max_rows = NULL,
+                                    seed = 42) {
+  raw <- load_credit_fraud_raw(path)
 
-cat("Raw rows:", nrow(credit), "\n")
+  if (!is.null(max_rows) && max_rows < nrow(raw)) {
+    set.seed(seed)
+    idx <- sort(sample(seq_len(nrow(raw)), size = max_rows))
+    df <- raw[idx, , drop = FALSE]
+  } else {
+    df <- raw
+  }
 
-credit_clean <- credit %>%
-  drop_na() %>%
-  distinct() %>%
-  mutate(
-    log_amount = log1p(Amount),
-    hour = floor(Time / 3600) %% 24
+  target_col <- intersect(c("Class", "class", "is_fraud", "label"), names(df))[1]
+  target <- if (!is.na(target_col)) as.integer(df[[target_col]]) else NULL
+
+  num_cols <- names(df)[vapply(df, is.numeric, logical(1))]
+  raw_cols <- setdiff(num_cols, c(target_col, "id", "ID"))
+
+  X_raw <- df[, raw_cols, drop = FALSE]
+  for (j in seq_len(ncol(X_raw))) {
+    na_idx <- is.na(X_raw[[j]])
+    if (any(na_idx)) {
+      X_raw[[j]][na_idx] <- stats::median(X_raw[[j]], na.rm = TRUE)
+    }
+  }
+
+  X_eng <- X_raw
+  v_cols <- grep("^V[0-9]+$", names(X_raw), value = TRUE)
+
+  if (length(v_cols) > 0) {
+    v_mat <- as.matrix(X_raw[, v_cols, drop = FALSE])
+    X_eng$V_mean <- rowMeans(v_mat)
+    X_eng$V_sd <- apply(v_mat, 1, stats::sd)
+    X_eng$V_abs_mean <- rowMeans(abs(v_mat))
+  }
+
+  if ("Amount" %in% names(X_raw)) {
+    X_eng$Amount_log1p <- log1p(pmax(X_raw$Amount, 0))
+    if ("Time" %in% names(X_raw)) {
+      X_eng$Amount_per_Time <- X_raw$Amount / (abs(X_raw$Time) + 1)
+    }
+    if (length(v_cols) > 0) {
+      X_eng$Amount_to_Vabs <- X_raw$Amount / (X_eng$V_abs_mean + 1e-6)
+    }
+  }
+
+  list(
+    raw_df = X_raw,
+    engineered_df = X_eng,
+    y = target,
+    raw_cols = names(X_raw),
+    engineered_cols = names(X_eng)
   )
-
-cat("Clean rows:", nrow(credit_clean), "\n")
-cat("Rows removed:", nrow(credit) - nrow(credit_clean), "\n")
-
-cat("\nClass counts (before):\n")
-print(table(credit$Class))
-cat("\nClass counts (after):\n")
-print(table(credit_clean$Class))
-
-cat("\nTotal missing values (should be 0):", sum(is.na(credit_clean)), "\n")
-cat("Negative amounts (should be 0):", sum(credit_clean$Amount < 0), "\n")
-cat("Zero amounts:", sum(credit_clean$Amount == 0), "\n")
-
-credit_clean %>%
-  group_by(Class) %>%
-  summarise(
-    n = n(),
-    mean_amount = mean(Amount),
-    median_amount = median(Amount),
-    max_amount = max(Amount)
-  ) %>%
-  print()
-
-y <- credit_clean$Class
-X <- credit_clean %>%
-  select(-Class, -Time, -Amount)
-
-cat("\nX dimensions:", dim(X), "\n")
-
-saveRDS(credit_clean, here("datasets", "credit_clean.rds"))
-saveRDS(list(X = X, y = y), here("datasets", "credit_Xy.rds"))
+}
+```[cite: 32, 33, 34]
